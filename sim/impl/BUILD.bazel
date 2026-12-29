@@ -1,0 +1,31 @@
+# The handlers of system/spr_scene/package.art (sim/lib is generated: tools/gen_code.sh).
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# The nodes' states: a leaf target, because both the generated lib and the handlers include them.
+cc_library(
+    name = "spr_scene_state",
+    hdrs = [
+        "SprScene_state.hh",
+    ],
+    includes = [".."],
+    copts = ["-std=c++17", "-fPIC"],
+    deps = [
+        "//sim:scene",
+        "@pero_theia//platform/runtime:runtime",
+        "@pero_theia//services/rds/transport:rds",
+    ],
+)
+
+cc_library(
+    name = "spr_scene_impl",
+    srcs = [
+        "SprScene_handlers.cc",
+    ],
+    copts = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"],
+    deps = [
+        "//sim/lib:spr_scene_lib",
+        "@chariot_spatial//spr:spr_wire",
+    ],
+)

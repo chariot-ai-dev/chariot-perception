@@ -1,0 +1,27 @@
+# Simulation stand-ins for perception. Never part of a chair's composition.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+COPTS = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"]
+
+cc_library(
+    name = "scene",
+    srcs = ["scene.cc"],
+    hdrs = ["scene.hh"],
+    copts = COPTS,
+    deps = [
+        "@chariot_contracts//proto/system/spr:spr_proto",
+        "@chariot_spatial//spr:spr_wire",
+    ],
+)
+
+cc_test(
+    name = "scene_test",
+    srcs = ["scene_test.cc"],
+    copts = COPTS,
+    deps = [
+        ":scene",
+        "@chariot_spatial//spr:spr_frame",
+    ],
+)

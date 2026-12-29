@@ -1,0 +1,44 @@
+// spr_scene: SprScene, a SIMULATION stand-in for perception. It draws boxes given in the map frame at the chair's pose and
+// publishes them as SPR frames with source SIM_TRUTH. It uses no camera and no network, and proves nothing about either.
+package system.spr_scene
+
+import system.spr.*
+import system.contracts.*
+
+// obstacles as boxes in the MAP frame (EgoState's ENU), metres: "x0,y0,x1,y1;..." ("" = none: floor everywhere)
+message Scene {
+    string boxes [max_size:240]
+}
+message SceneEmpty { }
+message SceneStat {
+    bool   accepted                 // SetScene: false = the text is not a list of boxes, the old scene stays
+    uint32 boxes
+    uint64 frames                   // SPR frames published
+    uint64 skipped                  // ticks without a pose, or with the pose of the last frame
+    uint64 loan_failures
+}
+interface clientServer SceneCtlIf {
+    operation Status(in p: SceneEmpty) returns SceneStat
+    operation SetScene(in p: Scene) returns SceneStat
+}
+
+node atomic SprScene {
+    tipc type=0xD07D2903 instance=0
+    requires_timers
+    requires_rds
+    reporting = true
+    tag = "SprS"
+    ports {
+        server   ctl        provides SceneCtlIf
+        receiver ego_in     requires EgoStateFeed
+        sender   header_out provides SprFrameFeed
+    }
+    params {
+        scene   : string = ""       // the first scene (see Scene)
+        range   : float  = 6.0      // m: cells within this are observed
+        rate_hz : float  = 10.0
+    }
+    rds {
+        stream grid { role=writer chunk_size=524288 history=4 }
+    }
+}
