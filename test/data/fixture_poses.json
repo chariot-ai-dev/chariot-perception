@@ -1,0 +1,9 @@
+{
+ "comment": "TEST FIXTURE in the format of the master's config/geometry/cameras/rig_poses.json. Round numbers, NOT the chair's geometry.",
+ "cameras": [
+  {"name": "fl", "pose": {"x": 0.5, "y": 0.3, "z": 0.8, "yaw_deg": 30, "pitch_deg": -20, "roll_deg": 0}},
+  {"name": "fr", "pose": {"x": 0.5, "y": -0.3, "z": 0.8, "yaw_deg": -30, "pitch_deg": -20, "roll_deg": 0}},
+  {"name": "rl", "pose": {"x": 0.0, "y": 0.2, "z": 0.9, "yaw_deg": 140, "pitch_deg": -20, "roll_deg": 0}},
+  {"name": "rr", "pose": {"x": 0.0, "y": -0.2, "z": 0.9, "yaw_deg": -140, "pitch_deg": -20, "roll_deg": 0}}
+ ]
+}

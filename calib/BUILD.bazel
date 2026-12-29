@@ -1,0 +1,38 @@
+# The lens model, the remap and the camera rig (CH-DES-002). No Theia, no video library.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["lenses.json"])
+
+COPTS = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"]
+
+cc_library(
+    name = "calib",
+    srcs = ["remap_lut.cc"],
+    hdrs = ["fisheye.hh", "frame.hh", "remap_lut.hh"],
+    copts = COPTS,
+)
+
+cc_library(
+    name = "rig",
+    srcs = ["rig.cc"],
+    hdrs = ["rig.hh"],
+    copts = COPTS,
+    deps = [
+        ":calib",
+        "@pero_theia//third_party:nlohmann_json",
+    ],
+)
+
+cc_test(name = "fisheye_test", srcs = ["fisheye_test.cc"], copts = COPTS, deps = [":calib"])
+cc_test(name = "remap_lut_test", srcs = ["remap_lut_test.cc"], copts = COPTS, deps = [":calib"])
+
+cc_test(
+    name = "rig_test",
+    srcs = ["rig_test.cc"],
+    args = ["$(rootpath //test:data/fixture_poses.json)", "$(rootpath lenses.json)"],
+    copts = COPTS,
+    data = ["lenses.json", "//test:data/fixture_poses.json"],
+    deps = [":rig"],
+)

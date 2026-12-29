@@ -1,0 +1,20 @@
+{
+ "comment": "PROVISIONAL. One camera was calibrated once; the other three borrow its values until each is measured. Model: Kannala-Brandt (OpenCV fisheye), pixels of the 640 x 480 stream.",
+ "lenses": {
+  "unit1-2026-11": {
+   "provisional": true,
+   "width": 640, "height": 480,
+   "fx": 280.775361906969, "fy": 280.42167285134775, "cx": 323.24909243166786, "cy": 217.13149522605426,
+   "k1": -0.03364478143788023, "k2": 0.01840305779482852, "k3": -0.0399609316633693, "k4": 0.0230220449547237,
+   "max_theta_deg": 56.9,
+   "method": "checkerboard 10 x 7 inner corners, 37.43 mm; 68 views, rms 0.4 px, corners in 71 % of the image",
+   "cross_check": "a second fit on the same images differs by 1.04 px on average and 2.32 px at most within max_theta_deg"
+  }
+ },
+ "cameras": {
+  "fl": {"lens": "unit1-2026-11", "measured": true},
+  "fr": {"lens": "unit1-2026-11", "measured": false},
+  "rl": {"lens": "unit1-2026-11", "measured": false},
+  "rr": {"lens": "unit1-2026-11", "measured": false}
+ }
+}
