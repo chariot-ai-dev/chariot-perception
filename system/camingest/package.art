@@ -1,0 +1,148 @@
+// camingest: the chair's four cameras -> views in the network's input geometry (384 x 288 RGB24, 100 deg pinhole) on
+// RDS, each with its capture stamp. The I/O and the pixels are //camingest:source and //calib (no Theia). Nodes:
+//   CamSource (runnable) one thread per configured camera; keeps only the NEWEST view per camera
+//   CamCtrl   (atomic)   owns the RDS writers cam0..cam3 (fl, fr, rl, rr), publishes each view + a CamFrame header (TIPC),
+//                        the health of every camera at 1 Hz and on request. It reports; reacting is not its job.
+//   CamCheck  (atomic)   the reading side's reference: reads the four streams back and measures (tests)
+// RDS chunk = CamChunkHeader (64 B, camingest/cam_chunk.hh) + width * height * 3 bytes.
+package system.camingest
+
+message CamFrame {
+    uint32 cam                      // the camera the view was cut from (0..3)
+    uint32 stream                   // the RDS stream: = cam
+    uint64 seq                      // ties the header to its chunk
+    uint64 capture_ns               // CLOCK_REALTIME of the exposure (sender clock) or of the receive
+    bool   stamp_sender             // capture_ns from the camera (RTCP / WCR1); false: the receive time
+    uint64 recv_ns
+    uint64 pub_ns                   // when the chunk was published (latency measurement)
+    uint32 width
+    uint32 height
+    uint32 chunk_bytes
+}
+interface senderReceiver CamFrameFeed {
+    data CamFrame frame
+}
+
+enum CamState {
+    CAM_OFF     = 0                 // no URL
+    CAM_WAITING = 1                 // configured, no frame yet
+    CAM_OK      = 2
+    CAM_STALLED = 3                 // had frames, none for stall_ms
+    CAM_NO_LENS = 4                 // frames arrive, but no calibration fits them: no view is made
+}
+enum CamLens {
+    LENS_NONE     = 0
+    LENS_BORROWED = 1               // another camera's calibration: this one was never measured
+    LENS_MEASURED = 2
+}
+
+message CamStat {
+    uint32 cam
+    string url [max_size:96]        // without user name and password
+    CamState state
+    uint64 last_frame_ns            // CLOCK_REALTIME receive time of the last frame; 0 = none yet
+    uint32 age_ms                   // since then, when this message was filled; 4294967295 = no frame yet
+    CamLens lens                    // whose calibration the view was made with
+    bool   lens_provisional         // not accepted for the chair
+    bool   configured
+    bool   stalled                  // no frame for stall_ms: its SPR sector is unobserved
+    string decoder [max_size:20]    // raw (this build has no video decoder)
+    uint32 width                    // the stream's resolution
+    uint32 height
+    float  fps                      // over the last health period
+    uint64 frames
+    uint64 published
+    uint64 overwritten              // its views replaced by a newer one before CamCtrl published them (sum)
+    uint64 stalls
+    uint64 opens
+    uint64 decode_errors
+    float  cpu_pct                  // the camera thread's CPU (decode + convert + remap), % of one core
+    float  ms_per_frame
+    string error [max_size:64]
+}
+message CamHealth {
+    uint64 ts_ms
+    repeated CamStat cams [max_count:4]
+    uint64 loan_failures
+}
+interface senderReceiver CamHealthFeed {
+    data CamHealth health
+}
+message CamEmpty { }
+interface clientServer CamCtlIf {
+    operation Status(in p: CamEmpty) returns CamHealth
+}
+
+// the reading side's measurement (CamCheck)
+message CamCheckCam {
+    uint32 cam                      // the stream
+    uint32 width                    // of the last chunk
+    uint32 height
+    uint64 chunks                   // chunks taken from the stream
+    uint64 headers                  // CamFrame headers received
+    uint64 matched                  // chunk + header agree (seq, size, stamps)
+    uint64 mismatches
+    uint64 seq_gaps
+    float  capture_to_read_p50_ms
+    float  capture_to_read_p99_ms
+    float  publish_to_read_p99_ms
+    uint32 mean_luma                // of the last chunk (a live image is not 0)
+}
+message CamCheckStats {
+    repeated CamCheckCam cams [max_count:4]
+}
+interface clientServer CamCheckIf {
+    operation Stats(in p: CamEmpty) returns CamCheckStats
+}
+
+node atomic CamCtrl {
+    tipc type=0xD07D2801 instance=0
+    requires_timers
+    requires_rds
+    reporting = true
+    tag = "CamC"
+    ports {
+        server ctl        provides CamCtlIf
+        sender frame_out  provides CamFrameFeed
+        sender health_out provides CamHealthFeed
+    }
+    params {
+        url0      : string = ""     // rawudp://:port; "" = no camera. The order: fl, fr, rl, rr
+        url1      : string = ""
+        url2      : string = ""
+        url3      : string = ""
+        threads   : uint32 = 1      // decoder slice threads per camera (no decoder in this build)
+        stall_ms  : uint32 = 200
+        poses     : string = ""     // the master's generated rig_poses.json; required
+        lenses    : string = ""     // calib/lenses.json; required. A camera without a lens for its resolution gives no view
+    }
+    rds {
+        stream cam0 { role=writer chunk_size=393216 history=1 }   // history 1: a (re)joining reader never gets old frames
+        stream cam1 { role=writer chunk_size=393216 history=1 }
+        stream cam2 { role=writer chunk_size=393216 history=1 }
+        stream cam3 { role=writer chunk_size=393216 history=1 }
+    }
+}
+
+node runnable CamSource {
+    tipc type=0xD07D2802 instance=0
+    tag = "CamS"
+    ports { }
+}
+
+node atomic CamCheck {
+    tipc type=0xD07D2803 instance=0
+    requires_timers
+    requires_rds
+    tag = "CamK"
+    ports {
+        server   ctl      provides CamCheckIf
+        receiver frame_in requires CamFrameFeed
+    }
+    rds {
+        stream r0 { role=reader from=cam_ctrl.cam0 chunk_size=393216 history=4 }
+        stream r1 { role=reader from=cam_ctrl.cam1 chunk_size=393216 history=4 }
+        stream r2 { role=reader from=cam_ctrl.cam2 chunk_size=393216 history=4 }
+        stream r3 { role=reader from=cam_ctrl.cam3 chunk_size=393216 history=4 }
+    }
+}

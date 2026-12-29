@@ -1,0 +1,23 @@
+# The camera sources (CH-DES-002), no Theia. This build has raw UDP frames only: RTSP and files (rtsp_source.cc) need
+# FFmpeg, which is not pinned here yet (README.md), so that file is in no target.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+COPTS = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"]
+
+cc_library(
+    name = "source",
+    srcs = ["raw_udp.cc", "source.cc"],
+    hdrs = ["raw_udp.hh", "source.hh"],
+    copts = COPTS,
+    linkopts = ["-lpthread"],
+    deps = ["//calib"],
+)
+
+# The RDS chunk layout of a camera view, for the readers.
+cc_library(name = "cam_chunk", hdrs = ["cam_chunk.hh"])
+
+cc_test(name = "raw_udp_test", srcs = ["raw_udp_test.cc"], copts = COPTS, deps = [":source"])
+
+cc_test(name = "source_test", srcs = ["source_test.cc"], copts = COPTS, deps = [":source"])
