@@ -1,0 +1,30 @@
+# The handlers of system/meteor/package.art (meteor/lib is generated: tools/gen_code.sh).
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# The nodes' states: a leaf target, because both the generated lib and the handlers include them.
+cc_library(
+    name = "meteor_state",
+    hdrs = [
+        "SprMeteor_state.hh",
+    ],
+    includes = [".."],
+    copts = ["-std=c++17", "-fPIC"],
+    deps = [
+        "@pero_theia//platform/runtime:runtime",
+        "@pero_theia//services/rds/transport:rds",
+    ],
+)
+
+cc_library(
+    name = "meteor_impl",
+    srcs = [
+        "SprMeteor_handlers.cc",
+    ],
+    copts = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"],
+    deps = [
+        "//camingest:cam_chunk",
+        "//meteor/lib:meteor_lib",
+    ],
+)
