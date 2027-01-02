@@ -26,7 +26,6 @@
 #include "RemoteCodec.hh"   // THEIA_DECLARE_REMOTE_CODEC
 #include "system/meteor/meteor.pb.h"
 
-#include "system/camingest/camingest.pb.h"
 #include "system/spr/spr.pb.h"
 
 
@@ -39,9 +38,9 @@ THEIA_DECLARE_REMOTE_CODEC(system_meteor_MeteorEmpty)
 #define THEIA_CODEC_system_meteor_MeteorStat
 THEIA_DECLARE_REMOTE_CODEC(system_meteor_MeteorStat)
 #endif
-#ifndef THEIA_CODEC_system_camingest_CamFrame
-#define THEIA_CODEC_system_camingest_CamFrame
-THEIA_DECLARE_REMOTE_CODEC(system_camingest_CamFrame)
+#ifndef THEIA_CODEC_system_meteor_LookWish
+#define THEIA_CODEC_system_meteor_LookWish
+THEIA_DECLARE_REMOTE_CODEC(system_meteor_LookWish)
 #endif
 #ifndef THEIA_CODEC_system_spr_SprFrameHeader
 #define THEIA_CODEC_system_spr_SprFrameHeader
@@ -58,4 +57,11 @@ namespace ara::meteor {
 using MeteorModel = system_meteor_MeteorModel;
 inline constexpr MeteorModel NO_MODEL = system_meteor_MeteorModel_MeteorModel_NO_MODEL;
 inline constexpr MeteorModel NO_RUNTIME = system_meteor_MeteorModel_MeteorModel_NO_RUNTIME;
+inline constexpr MeteorModel LOADING = system_meteor_MeteorModel_MeteorModel_LOADING;
+inline constexpr MeteorModel RUNNING = system_meteor_MeteorModel_MeteorModel_RUNNING;
+inline constexpr MeteorModel STUCK = system_meteor_MeteorModel_MeteorModel_STUCK;
+using LookSide = system_meteor_LookSide;
+inline constexpr LookSide LOOK_IN_TURN = system_meteor_LookSide_LookSide_LOOK_IN_TURN;
+inline constexpr LookSide LOOK_LEFT = system_meteor_LookSide_LookSide_LOOK_LEFT;
+inline constexpr LookSide LOOK_RIGHT = system_meteor_LookSide_LookSide_LOOK_RIGHT;
 }  // namespace ara::meteor

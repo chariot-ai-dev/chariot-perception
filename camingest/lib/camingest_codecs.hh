@@ -59,6 +59,7 @@ inline constexpr CamState CAM_WAITING = system_camingest_CamState_CamState_CAM_W
 inline constexpr CamState CAM_OK = system_camingest_CamState_CamState_CAM_OK;
 inline constexpr CamState CAM_STALLED = system_camingest_CamState_CamState_CAM_STALLED;
 inline constexpr CamState CAM_NO_LENS = system_camingest_CamState_CamState_CAM_NO_LENS;
+inline constexpr CamState CAM_NO_TIME = system_camingest_CamState_CamState_CAM_NO_TIME;
 using CamLens = system_camingest_CamLens;
 inline constexpr CamLens LENS_NONE = system_camingest_CamLens_CamLens_LENS_NONE;
 inline constexpr CamLens LENS_BORROWED = system_camingest_CamLens_CamLens_LENS_BORROWED;

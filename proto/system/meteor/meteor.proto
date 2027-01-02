@@ -7,6 +7,21 @@ package system_meteor;
 enum MeteorModel {
     MeteorModel_NO_MODEL = 0;
     MeteorModel_NO_RUNTIME = 1;
+    MeteorModel_LOADING = 2;
+    MeteorModel_RUNNING = 3;
+    MeteorModel_STUCK = 4;
+}
+
+enum LookSide {
+    LookSide_LOOK_IN_TURN = 0;
+    LookSide_LOOK_LEFT = 1;
+    LookSide_LOOK_RIGHT = 2;
+}
+
+message MeteorStretch {
+    float factor = 1;
+    float seen = 2;
+    uint32 floor_cells = 3;
 }
 
 message MeteorStat {
@@ -16,9 +31,25 @@ message MeteorStat {
     string model_sha256 = 4;
     uint64 frames = 5;
     uint32 cams_fresh = 6;
+    uint64 sets = 7;
+    uint64 straight = 8;
+    uint64 side = 9;
+    uint64 dropped = 10;
+    uint64 failed = 11;
+    uint64 no_time = 12;
+    float make_ms = 13;
+    float straight_ms = 14;
+    float side_ms = 15;
+    float latency_ms = 16;
+    repeated MeteorStretch stretch = 17;
+    string error = 18;
 }
 
 message MeteorEmpty {
     // empty body
+}
+
+message LookWish {
+    LookSide side = 1;
 }
 

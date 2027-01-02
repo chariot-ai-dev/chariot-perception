@@ -1,0 +1,12 @@
+# The C API header of ONNX Runtime v1.23.0, unchanged, MIT (LICENSE). Header only: the library is the board's own and is
+# opened at run time (meteor/net_tidl.cc).
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+licenses(["notice"])
+
+cc_library(
+    name = "c_api",
+    hdrs = ["onnxruntime_c_api.h", "onnxruntime_ep_c_api.h"],
+    includes = ["."],
+    visibility = ["//meteor:__pkg__"],
+)

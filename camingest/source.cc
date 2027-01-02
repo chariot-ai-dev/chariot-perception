@@ -14,6 +14,25 @@ uint64_t realtime_ns() {
     timespec ts{}; clock_gettime(CLOCK_REALTIME, &ts);
     return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
 }
+uint64_t mono_ns() {
+    timespec ts{}; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
+}
+Clocks clocks() {
+    Clocks best; uint64_t width = UINT64_MAX;
+    for (int i = 0; i < 10 && width > 20000; ++i) {                // put aside between two readings: read again
+        const uint64_t a = mono_ns(), r = realtime_ns(), b = mono_ns();
+        if (b - a < width) { width = b - a; best = {r, a + (b - a) / 2}; }
+    }
+    return best;
+}
+uint64_t capture_mono(uint64_t sent, const Clocks& now) {
+    if (!sent || sent > uint64_t(INT64_MAX) || now.real_ns > uint64_t(INT64_MAX)) return 0;
+    const int64_t age = int64_t(now.real_ns) - int64_t(sent);
+    if (age < -5000000 || age > int64_t(kOldestNs)) return 0;
+    const uint64_t back = uint64_t(age > 0 ? age : 0);            // the two clocks are not the same to the millisecond: never after now
+    return now.mono_ns > back ? now.mono_ns - back : 0;
+}
 double thread_cpu_ms() {
     timespec ts{}; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
     return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6;

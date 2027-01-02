@@ -57,6 +57,6 @@ private:
     uint64_t complete_ = 0, incomplete_ = 0, bad_ = 0, late_ = 0, restarts_ = 0;
 };
 
-std::unique_ptr<FrameSource> make_raw_udp_source(const std::string& url, int stall_ms);
+std::unique_ptr<FrameSource> make_raw_udp_source(const std::string& url, int stall_ms, Clocks (*now)() = clocks);      // now: for tests
 
 }  // namespace cam

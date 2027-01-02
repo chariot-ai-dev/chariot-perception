@@ -1,6 +1,6 @@
 # The camera sources (CH-DES-002), no Theia. This build has raw UDP frames only: RTSP and files (rtsp_source.cc) need
 # FFmpeg, which is not pinned here yet (README.md), so that file is in no target.
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -9,7 +9,7 @@ COPTS = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"]
 cc_library(
     name = "source",
     srcs = ["raw_udp.cc", "source.cc"],
-    hdrs = ["raw_udp.hh", "source.hh"],
+    hdrs = ["mono_clock.hh", "raw_udp.hh", "source.hh"],
     copts = COPTS,
     linkopts = ["-lpthread"],
     deps = ["//calib"],
@@ -19,5 +19,15 @@ cc_library(
 cc_library(name = "cam_chunk", hdrs = ["cam_chunk.hh"])
 
 cc_test(name = "raw_udp_test", srcs = ["raw_udp_test.cc"], copts = COPTS, deps = [":source"])
+cc_test(name = "raw_udp_fuzz_test", srcs = ["raw_udp_fuzz_test.cc"], copts = COPTS, deps = [":source"])
 
 cc_test(name = "source_test", srcs = ["source_test.cc"], copts = COPTS, deps = [":source"])
+
+# The lens pictures inside one process.
+cc_library(name = "lens_hub", hdrs = ["lens_hub.hh"], deps = ["//calib"])
+
+cc_test(name = "lens_hub_test", srcs = ["lens_hub_test.cc"], copts = COPTS, linkopts = ["-lpthread"], deps = [":lens_hub"])
+
+cc_test(name = "mono_clock_test", srcs = ["mono_clock_test.cc"], copts = COPTS, deps = [":source"])
+
+cc_binary(name = "raw_replay", srcs = ["tools/raw_replay.cc"], copts = COPTS, deps = [":source"])

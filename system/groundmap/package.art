@@ -1,0 +1,32 @@
+// groundmap: GroundMapper, what is on the ground round the chair and who moves there, from the network's views and the
+// chair's pose. The views come from the network's node in the SAME process (meteor/net_sink.hh). Out go the tracks and the
+// map's header as messages, and the map's cells through shared memory (chariot-spatial ground/map_shelf.hh), which needs no broker process.
+package system.groundmap
+
+import system.drive.*
+import system.camingest.*
+
+node atomic GroundMapper {
+    tipc type=0xD07D2902 instance=0
+    requires_timers
+    reporting = true
+    tag = "GMap"
+    ports {
+        receiver pose_in requires PoseOdomFeed
+        receiver cams_in requires CamHealthFeed     // a camera that is not CAM_OK counts as lost at once
+        receiver wish_in requires WishFeed          // go, yes, go on: a person's word for the ground no lens sees
+        receiver stick_in requires StickFeed        // a person drives, or opened the brake: the same
+        sender   map_out provides GroundMapFeed
+        sender   tracks_out provides TrackFeed
+    }
+    params {
+        // every view the chair should have: "view,camera,yaw_deg,half_fov_deg;..." A view that is not named is in the map, but nobody
+        // misses it. Table A: one 100 degree view along each camera's axis
+        views       : string = "0,0,25,50;1,1,-25,50;2,2,140,50;3,3,-140,50"
+        calibration : uint32 = 0    // number of the calibration used, for the header
+        quiet_ms    : uint32 = 100  // no views for so long: the map goes out all the same, with the cells' true age
+        gap_ms      : uint32 = 40   // no map sooner than this after the last: the side view that follows at once goes with the next one
+        shelf       : string = "/chariot.ground_map"
+        person_error : string = ""  // file beside the network's model: how wrong its distance of a person is (chariot-spatial tracks/person_error.hh). Without it wide values, and the log says so
+    }
+}

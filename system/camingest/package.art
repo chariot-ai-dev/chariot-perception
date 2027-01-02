@@ -1,8 +1,11 @@
-// camingest: the chair's four cameras -> views in the network's input geometry (384 x 288 RGB24, 100 deg pinhole) on
-// RDS, each with its capture stamp. The I/O and the pixels are //camingest:source and //calib (no Theia). Nodes:
-//   CamSource (runnable) one thread per configured camera; keeps only the NEWEST view per camera
-//   CamCtrl   (atomic)   owns the RDS writers cam0..cam3 (fl, fr, rl, rr), publishes each view + a CamFrame header (TIPC),
-//                        the health of every camera at 1 Hz and on request. It reports; reacting is not its job.
+// camingest: the chair's four cameras. On the chair the whole lens pictures go to who works with them in the SAME process
+// (camingest/lens_hub.hh: the network), each with its time in CLOCK_MONOTONIC. The I/O and the pixels are
+// //camingest:source and //calib (no Theia). Nodes:
+//   CamSource (runnable) one thread per configured camera; keeps only the NEWEST picture of each
+//   CamCtrl   (atomic)   the health of every camera at 1 Hz and on request. It reports; reacting is not its job.
+// NOT FOR THE CHAIR, which has no iox-roudi (a process with one of these nodes does not start without it):
+//   CamViews  (atomic)   with CamCtrl's `pixels` = view: the cameras' views in the network's input geometry (384 x 288
+//                        RGB24, 100 deg pinhole) on the RDS streams cam0..cam3 (fl, fr, rl, rr) + a CamFrame header (TIPC)
 //   CamCheck  (atomic)   the reading side's reference: reads the four streams back and measures (tests)
 // RDS chunk = CamChunkHeader (64 B, camingest/cam_chunk.hh) + width * height * 3 bytes.
 package system.camingest
@@ -11,9 +14,9 @@ message CamFrame {
     uint32 cam                      // the camera the view was cut from (0..3)
     uint32 stream                   // the RDS stream: = cam
     uint64 seq                      // ties the header to its chunk
-    uint64 capture_ns               // CLOCK_REALTIME of the exposure (sender clock) or of the receive
-    bool   stamp_sender             // capture_ns from the camera (RTCP / WCR1); false: the receive time
-    uint64 recv_ns
+    uint64 capture_ns               // CLOCK_MONOTONIC of the exposure; 0: not known, the picture is invalid
+    bool   stamp_sender             // capture_ns is known, from the camera (RTCP / WCR1)
+    uint64 recv_ns                  // CLOCK_MONOTONIC, as pub_ns
     uint64 pub_ns                   // when the chunk was published (latency measurement)
     uint32 width
     uint32 height
@@ -29,6 +32,7 @@ enum CamState {
     CAM_OK      = 2
     CAM_STALLED = 3                 // had frames, none for stall_ms
     CAM_NO_LENS = 4                 // frames arrive, but no calibration fits them: no view is made
+    CAM_NO_TIME = 5                 // frames arrive, but their time cannot be: they are invalid (the two clocks are not in step)
 }
 enum CamLens {
     LENS_NONE     = 0
@@ -40,7 +44,7 @@ message CamStat {
     uint32 cam
     string url [max_size:96]        // without user name and password
     CamState state
-    uint64 last_frame_ns            // CLOCK_REALTIME receive time of the last frame; 0 = none yet
+    uint64 last_frame_ns            // CLOCK_MONOTONIC receive time of the last frame; 0 = none yet
     uint32 age_ms                   // since then, when this message was filled; 4294967295 = no frame yet
     CamLens lens                    // whose calibration the view was made with
     bool   lens_provisional         // not accepted for the chair
@@ -98,12 +102,10 @@ interface clientServer CamCheckIf {
 node atomic CamCtrl {
     tipc type=0xD07D2801 instance=0
     requires_timers
-    requires_rds
     reporting = true
     tag = "CamC"
     ports {
         server ctl        provides CamCtlIf
-        sender frame_out  provides CamFrameFeed
         sender health_out provides CamHealthFeed
     }
     params {
@@ -111,16 +113,11 @@ node atomic CamCtrl {
         url1      : string = ""
         url2      : string = ""
         url3      : string = ""
+        pixels    : string = "lens" // lens: NV12 as sent, inside this process only. view: rectified, for CamViews
         threads   : uint32 = 1      // decoder slice threads per camera (no decoder in this build)
         stall_ms  : uint32 = 200
         poses     : string = ""     // the master's generated rig_poses.json; required
         lenses    : string = ""     // calib/lenses.json; required. A camera without a lens for its resolution gives no view
-    }
-    rds {
-        stream cam0 { role=writer chunk_size=393216 history=1 }   // history 1: a (re)joining reader never gets old frames
-        stream cam1 { role=writer chunk_size=393216 history=1 }
-        stream cam2 { role=writer chunk_size=393216 history=1 }
-        stream cam3 { role=writer chunk_size=393216 history=1 }
     }
 }
 
@@ -128,6 +125,21 @@ node runnable CamSource {
     tipc type=0xD07D2802 instance=0
     tag = "CamS"
     ports { }
+}
+
+node atomic CamViews {
+    tipc type=0xD07D2804 instance=0
+    requires_rds
+    tag = "CamV"
+    ports {
+        sender frame_out provides CamFrameFeed
+    }
+    rds {
+        stream cam0 { role=writer chunk_size=393216 history=1 }   // history 1: a (re)joining reader never gets old frames
+        stream cam1 { role=writer chunk_size=393216 history=1 }
+        stream cam2 { role=writer chunk_size=393216 history=1 }
+        stream cam3 { role=writer chunk_size=393216 history=1 }
+    }
 }
 
 node atomic CamCheck {
@@ -140,9 +152,9 @@ node atomic CamCheck {
         receiver frame_in requires CamFrameFeed
     }
     rds {
-        stream r0 { role=reader from=cam_ctrl.cam0 chunk_size=393216 history=4 }
-        stream r1 { role=reader from=cam_ctrl.cam1 chunk_size=393216 history=4 }
-        stream r2 { role=reader from=cam_ctrl.cam2 chunk_size=393216 history=4 }
-        stream r3 { role=reader from=cam_ctrl.cam3 chunk_size=393216 history=4 }
+        stream r0 { role=reader from=cam_views.cam0 chunk_size=393216 history=4 }
+        stream r1 { role=reader from=cam_views.cam1 chunk_size=393216 history=4 }
+        stream r2 { role=reader from=cam_views.cam2 chunk_size=393216 history=4 }
+        stream r3 { role=reader from=cam_views.cam3 chunk_size=393216 history=4 }
     }
 }

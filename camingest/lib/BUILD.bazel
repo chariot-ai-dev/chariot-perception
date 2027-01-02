@@ -17,6 +17,8 @@ cc_library(
         "CamCtrl_netgraph.hh",
         "CamSource.hh",
         "CamSource_netgraph.hh",
+        "CamViews.hh",
+        "CamViews_netgraph.hh",
         "CamCheck.hh",
         "CamCheck_netgraph.hh",
         "camingest_codecs.hh",

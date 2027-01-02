@@ -1,0 +1,26 @@
+# The ground map's node. Its cores are chariot-spatial //ground.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "keeper",
+    hdrs = ["inbox.hh", "keeper.hh"],
+    deps = [
+        "//meteor:net_out",
+        "@chariot_contracts//include/chair:convert",
+        "@chariot_spatial//ground:ground_map",
+        "@chariot_spatial//tracks:tracker",
+    ],
+)
+
+cc_test(
+    name = "keeper_test",
+    srcs = ["keeper_test.cc"],
+    copts = ["-std=c++17", "-Wall", "-Wextra"],
+    linkopts = ["-lpthread"],
+    deps = [
+        ":keeper",
+        "@chariot_spatial//ground:map_shelf",
+    ],
+)

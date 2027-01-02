@@ -1,5 +1,7 @@
 #include "camingest/raw_udp.hh"
 
+#include "camingest/mono_clock.hh"
+
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -9,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -115,7 +118,7 @@ bool RawAssembler::push(const uint8_t* d, size_t n) {
 namespace {
 class RawUdpSource : public FrameSource {
 public:
-    RawUdpSource(std::string url, int stall_ms) : url_(std::move(url)), stall_ms_(stall_ms) {}
+    RawUdpSource(std::string url, int stall_ms, Clocks (*now)()) : url_(std::move(url)), stall_ms_(stall_ms), now_(now) {}
     void run(const std::function<void(const Frame&)>& on_frame, const std::function<void(bool)>& on_stall) override {
         std::string hp = url_.substr(std::strlen("rawudp://"));
         const auto c = hp.rfind(':');
@@ -133,10 +136,14 @@ public:
                 if (on_stall) on_stall(st);
             }
         };
-        int fd = -1;
+        int fd = -1; bool said_small = false;
         while (!stop_ && fd < 0) {                       // bind, retrying (the interface may not be up yet)
             fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-            int buf = 1 << 20; setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf, sizeof buf);   // ~6 frames: no deep backlog
+            int buf = 1 << 20;                            // two lens pictures of 640 x 480: no deep backlog, and none lost
+            // the system's own limit (net.core.rmem_max) is less than one picture; going over it takes CAP_NET_ADMIN
+            if (setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &buf, sizeof buf)) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf, sizeof buf);
+            int got = 0; socklen_t gl = sizeof got;       // the kernel answers twice what it gives
+            if (!said_small && !getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &gl) && got < 2 * buf) { said_small = true; std::fprintf(stderr, "[raw_udp] port %d: receive buffer of %d bytes instead of %d: pictures WILL be lost. Set net.core.rmem_max to %d or more\n", int(port), got / 2, buf, buf); }
             int one = 1; setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
             sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(uint16_t(port));
             inet_pton(AF_INET, ip.c_str(), &a.sin_addr);
@@ -148,7 +155,7 @@ public:
         }
         if (fd < 0) return;
         { std::lock_guard<std::mutex> l(mu_); st_.decoder = "raw"; ++st_.opens; err_.clear(); }
-        RawAssembler as;
+        RawAssembler as; MonoClock clock;
         constexpr int kBatch = 64;
         std::vector<uint8_t> pool(size_t(kBatch) * 2048), newest;
         mmsghdr msgs[kBatch]; iovec iov[kBatch];
@@ -157,16 +164,20 @@ public:
             msgs[i] = {}; msgs[i].msg_hdr.msg_iov = &iov[i]; msgs[i].msg_hdr.msg_iovlen = 1;
         }
         while (!stop_) {
+            clock.watch(now_());
             pollfd pf{fd, POLLIN, 0};
             if (poll(&pf, 1, 10) > 0) {
+                // A picture is some hundred packets within some ms: let them gather instead of waking for each one. At a full
+                // gigabit 1 ms is 120 kB, far below the buffer.
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 // drain what is queued; only the NEWEST complete frame is delivered (a backlog is skipped, never
                 // remapped late)
                 const double c0 = thread_cpu_ms();
-                bool have_new = false; RawHeader nh{}; uint64_t recv_ns = 0;
+                bool have_new = false; RawHeader nh{}; Clocks recv;
                 for (;;) {
                     const int got = recvmmsg(fd, msgs, kBatch, MSG_DONTWAIT, nullptr);
                     if (got <= 0) break;
-                    recv_ns = realtime_ns();
+                    recv = now_();
                     { std::lock_guard<std::mutex> l(mu_); st_.packets += uint64_t(got); }
                     for (int i = 0; i < got; ++i)
                         if (as.push(pool.data() + size_t(i) * 2048, msgs[i].msg_len)) {
@@ -176,19 +187,17 @@ public:
                     if (got < kBatch) break;
                 }
                 if (have_new) {
-                    Frame f; f.seq = ++seq; f.w = nh.width; f.h = nh.height; f.recv_ns = recv_ns;
-                    // the sender's stamp only when plausible against our clock (its PTP / NTP may not be synced)
-                    const int64_t age = int64_t(recv_ns) - int64_t(nh.capture_ns);
-                    if (nh.capture_ns && age >= -5000000 && age <= 500000000) { f.capture_ns = nh.capture_ns; f.stamp_rtcp = true; }
-                    else { f.capture_ns = recv_ns; if (nh.capture_ns) { std::lock_guard<std::mutex> l(mu_); ++st_.stamps_rejected; } }
-                    f.key = true; f.pts_us = int64_t(f.capture_ns / 1000);
+                    Frame f; f.seq = ++seq; f.w = nh.width; f.h = nh.height; f.recv_ns = recv.mono_ns;
+                    f.capture_ns = clock.map(nh.capture_ns, recv); f.stamp_rtcp = f.capture_ns != 0;     // 0: invalid, and it stays so
+                    if (!f.capture_ns) { std::lock_guard<std::mutex> l(mu_); ++st_.stamps_rejected; }
+                    f.key = true; f.pts_us = int64_t(nh.capture_ns / 1000);
                     const uint8_t* px = newest.data();
                     if (nh.format == RAW_NV12) {
                         f.fmt = PixFmt::NV12; f.plane[0] = px; f.stride[0] = f.w;
                         f.plane[1] = px + size_t(f.w) * f.h; f.stride[1] = 2 * ((f.w + 1) / 2);   // odd widths
                     } else { f.fmt = PixFmt::RGB24; f.plane[0] = px; f.stride[0] = f.w * 3; }
                     f.cpu_read_ms = thread_cpu_ms() - c0;
-                    f.decoded_ns = realtime_ns();
+                    f.decoded_ns = mono_ns();
                     {
                         std::lock_guard<std::mutex> l(mu_);
                         ++st_.frames; st_.w = f.w; st_.h = f.h; st_.decode_errors = as.incomplete() + as.bad();
@@ -208,15 +217,15 @@ public:
     std::string last_error() const override { std::lock_guard<std::mutex> l(mu_); return err_; }
 private:
     void set_err(const std::string& e) { std::lock_guard<std::mutex> l(mu_); err_ = e; }
-    std::string url_; int stall_ms_;
+    std::string url_; int stall_ms_; Clocks (*now_)();
     std::atomic<bool> stop_{false};
     mutable std::mutex mu_;
     SourceStats st_; std::string err_;
 };
 }  // namespace
 
-std::unique_ptr<FrameSource> make_raw_udp_source(const std::string& url, int stall_ms) {
-    return std::make_unique<RawUdpSource>(url, stall_ms);
+std::unique_ptr<FrameSource> make_raw_udp_source(const std::string& url, int stall_ms, Clocks (*now)()) {
+    return std::make_unique<RawUdpSource>(url, stall_ms, now);
 }
 
 }  // namespace cam

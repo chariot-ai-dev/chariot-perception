@@ -1,0 +1,17 @@
+// The five physical ranges that TI's library maps (meteor/ti_access.hh: the same list in the same order), as one UIO device.
+// No symbol of the base tree is used, so nothing in it can be missing.
+/dts-v1/;
+/plugin/;
+
+&{/} {
+	accelerator-memory {
+		compatible = "chair,accelerator-memory";
+		linux,uio-name = "accelerator-memory";
+		reg = <0x00 0xac000000 0x00 0x00040000>,
+		      <0x00 0xac040000 0x00 0x03fc0000>,
+		      <0x00 0xb0400000 0x00 0x01c00000>,
+		      <0x00 0x30e00000 0x00 0x00001000>,
+		      <0x00 0x00a90000 0x00 0x00001000>;
+		reg-names = "core-log", "object-descriptors", "run-time-log", "spinlocks", "gtc";
+	};
+};

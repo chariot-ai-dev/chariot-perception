@@ -9,3 +9,5 @@
 
 system_meteor.MeteorStat.model_name   max_size:48
 system_meteor.MeteorStat.model_sha256   max_size:65
+system_meteor.MeteorStat.stretch   max_count:6
+system_meteor.MeteorStat.error   max_size:96

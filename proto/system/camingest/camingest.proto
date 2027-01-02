@@ -10,6 +10,7 @@ enum CamState {
     CamState_CAM_OK = 2;
     CamState_CAM_STALLED = 3;
     CamState_CAM_NO_LENS = 4;
+    CamState_CAM_NO_TIME = 5;
 }
 
 enum CamLens {

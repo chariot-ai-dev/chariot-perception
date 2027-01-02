@@ -130,15 +130,16 @@ struct RtspSource::Impl {
         }
         // The stamp source is decided ONCE per session and only ever falls back (never flips back and forth):
         // the camera's clock (the RTSP demuxer maps the first RTCP sender report's NTP time to pts 0) while it is
-        // plausible against ours (not > 5 ms in the future, not > 500 ms old), else the receive time.
-        f.capture_ns = recv_ns;
+        // plausible against ours (capture_mono), else the picture has no time.
+        f.capture_ns = 0;
         if (is_rtsp && stamp_mode != 2 && fmt->start_time_realtime > 0 && pts != AV_NOPTS_VALUE) {
             const int64_t us = fmt->start_time_realtime + av_rescale_q(pts, s->time_base, AVRational{1, 1000000});
-            const int64_t age = int64_t(recv_ns) - us * 1000;
-            if (age >= -5000000 && age <= 500000000) { f.capture_ns = uint64_t(us) * 1000ull; f.stamp_rtcp = true; stamp_mode = 1; }
+            const Clocks now = clocks(); const uint64_t since = now.mono_ns - recv_ns;             // recv_ns: CLOCK_MONOTONIC
+            f.capture_ns = capture_mono(uint64_t(us) * 1000ull, {now.real_ns - since, recv_ns});
+            if (f.capture_ns) { f.stamp_rtcp = true; stamp_mode = 1; }
             else { stamp_mode = 2; std::lock_guard<std::mutex> l(mu); ++st.stamps_rejected; }
         } else if (is_rtsp && stamp_mode == 0 && st.frames > 25) {
-            stamp_mode = 2;                       // no sender report within the first second: the receive time
+            stamp_mode = 2;                       // no sender report within the first second: no time
         }
         const AVPixelFormat pf = AVPixelFormat(frm->format);
         switch (pf) {
@@ -157,7 +158,7 @@ struct RtspSource::Impl {
                 return;
             }
         }
-        f.decoded_ns = realtime_ns();
+        f.decoded_ns = mono_ns();
         f.cpu_read_ms = read_ms; f.cpu_decode_ms = decode_ms; f.cpu_convert_ms = thread_cpu_ms() - c0;
         {
             std::lock_guard<std::mutex> l(mu);
@@ -209,7 +210,7 @@ void RtspSource::run(const std::function<void(const Frame&)>& on_frame, const st
         const double r0 = thread_cpu_ms();
         int r = av_read_frame(p.fmt, p.pkt);
         const double read_ms = thread_cpu_ms() - r0;
-        uint64_t recv = realtime_ns();
+        uint64_t recv = mono_ns();
         if (r < 0) {
             if (r != AVERROR_EOF || p.is_rtsp) p.set_err("read: " + av_err(r));       // a file at its end: loop it
             p.close();
@@ -222,7 +223,7 @@ void RtspSource::run(const std::function<void(const Frame&)>& on_frame, const st
             if (p.pace_t0_us < 0 || pts_us < p.pace_pts0_us) { p.pace_t0_us = now_us; p.pace_pts0_us = pts_us; }
             const int64_t due = p.pace_t0_us + (pts_us - p.pace_pts0_us);
             if (due > now_us) std::this_thread::sleep_for(std::chrono::microseconds(due - now_us));
-            recv = realtime_ns();                 // a file "arrives" when its pacing releases it
+            recv = mono_ns();                 // a file "arrives" when its pacing releases it
         }
         if (p.pkt->stream_index != p.vstream) { av_packet_unref(p.pkt); continue; }
         // one access unit / NAL to the decoder: the keyframe gate, the receive time of its pts, decode, deliver

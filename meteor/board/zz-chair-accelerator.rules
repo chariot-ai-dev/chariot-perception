@@ -1,0 +1,8 @@
+# The perception process's devices, for the group chair-accel. zz-: read after the image's uio.rules, which gives every UIO device to `users`.
+SUBSYSTEM=="uio", ATTR{name}=="accelerator-memory", GROUP="chair-accel", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="carveout_vision_apps_shared-memories", GROUP="chair-accel", MODE="0660"
+# made anew at every start, with other numbers
+SUBSYSTEM=="rpmsg", KERNEL=="rpmsg[0-9]*", GROUP="chair-accel", MODE="0660"
+SUBSYSTEM=="rpmsg", KERNEL=="rpmsg_ctrl[0-9]*", GROUP="chair-accel", MODE="0660"
+# only to translate a buffer's address: reading. Writing could stop the core
+SUBSYSTEM=="remoteproc", KERNEL=="remoteproc0", GROUP="chair-accel", MODE="0640"

@@ -22,58 +22,14 @@ namespace rds_streams {
 // generation time and kept for existing callers; one per stream NAME (the first
 // node that declares it).
 
-// SprMeteor.m0 — role=reader, instance "/Cam_ctrl/cam0",
-// chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam0 (`from=` in the .art).
-inline ::ara::rds::StreamSpec m0_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam0",
-                                        393216u, 4u);
+// NetProbe.views — role=writer, instance "/Net_probe/views",
+// chunk_size=65536 history=1.
+inline ::ara::rds::StreamSpec views_spec() {
+    return ::ara::rds::resolve_instance("/Net_probe/views",
+                                        65536u, 1u);
 }
-inline ::ara::rds::StreamReader make_m0_reader() {
-    return ::ara::rds::StreamReader(m0_spec());
-}
-
-// SprMeteor.m1 — role=reader, instance "/Cam_ctrl/cam1",
-// chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam1 (`from=` in the .art).
-inline ::ara::rds::StreamSpec m1_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam1",
-                                        393216u, 4u);
-}
-inline ::ara::rds::StreamReader make_m1_reader() {
-    return ::ara::rds::StreamReader(m1_spec());
-}
-
-// SprMeteor.m2 — role=reader, instance "/Cam_ctrl/cam2",
-// chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam2 (`from=` in the .art).
-inline ::ara::rds::StreamSpec m2_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam2",
-                                        393216u, 4u);
-}
-inline ::ara::rds::StreamReader make_m2_reader() {
-    return ::ara::rds::StreamReader(m2_spec());
-}
-
-// SprMeteor.m3 — role=reader, instance "/Cam_ctrl/cam3",
-// chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam3 (`from=` in the .art).
-inline ::ara::rds::StreamSpec m3_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam3",
-                                        393216u, 4u);
-}
-inline ::ara::rds::StreamReader make_m3_reader() {
-    return ::ara::rds::StreamReader(m3_spec());
-}
-
-// SprMeteor.grid — role=writer, instance "/Spr_meteor/grid",
-// chunk_size=262144 history=4.
-inline ::ara::rds::StreamSpec grid_spec() {
-    return ::ara::rds::resolve_instance("/Spr_meteor/grid",
-                                        262144u, 4u);
-}
-inline ::ara::rds::StreamWriter make_grid_writer() {
-    return ::ara::rds::StreamWriter(grid_spec());
+inline ::ara::rds::StreamWriter make_views_writer() {
+    return ::ara::rds::StreamWriter(views_spec());
 }
 
 }  // namespace rds_streams

@@ -1,22 +1,46 @@
-// meteor: SprMeteor, the node that will run the perception network on camingest's four views and publish SPR frames.
-// NO MODEL IS FITTED in this release and the node has no inference runtime. It has a model slot, watches the cameras and
-// reports; it publishes NO SPR frame, in any state. The frame ports are declared because consumers wire to them.
+// meteor: SprMeteor, the perception network on the chair's computer. Camera ingest, network, ground map and tracks are ONE
+// process. It takes the lens pictures of CamSource (CamCtrl's `pixels` = lens; camingest/lens_hub.hh), cuts the views it
+// wants from them, runs the network and hands on, per view, what each cell shows (meteor/net_sink.hh).
+// Two calls per set of pictures: the four views straight ahead of the lenses, handed out at once, then one side view.
+// WITHOUT A MODEL (the default) it counts the cameras' pictures, reports NO_MODEL and hands on nothing. No model is in this
+// repository. It publishes no SPR frame in any state; header_out stays declared because consumers wire to it.
+// NOT FOR THE CHAIR, which has no iox-roudi: NetProbe puts the network's answers on RDS, for recordings on a PC.
 package system.meteor
 
 import system.spr.*
-import system.camingest.*
 
 enum MeteorModel {
     NO_MODEL   = 0                  // the slot is empty
-    NO_RUNTIME = 1                  // a model is named, this build cannot run one
+    NO_RUNTIME = 1                  // a model is named, this computer cannot run it: `error` says why
+    LOADING    = 2
+    RUNNING    = 3
+    STUCK      = 4                  // the accelerator has not answered for a second, or not at all at the start (`error`). Only a restart helps
+}
+// The network reads near things too far, by one factor a view; the floor tells it (meteor/stretch.hh).
+message MeteorStretch {
+    float  factor                   // applied. Jumps, or stays at 1.5: a fault of camera, lens file or model
+    float  seen                     // the last picture's own; 0 = not enough floor
+    uint32 floor_cells
 }
 message MeteorStat {
     uint64 ts_ms
     MeteorModel model
     string model_name [max_size:48]
     string model_sha256 [max_size:65]
-    uint64 frames                   // SPR frames published: always 0 in this release
-    uint32 cams_fresh               // cameras with a view younger than stale_ms
+    uint64 frames                   // SPR frames published: always 0
+    uint32 cams_fresh               // cameras with a picture younger than stale_ms
+    uint64 sets                     // sets of pictures given to the network
+    uint64 straight                 // calls finished: four straight views
+    uint64 side                     // one side view
+    uint64 dropped                  // calls made ready, but a newer one came first
+    uint64 failed                   // calls the accelerator refused
+    uint64 no_time                  // pictures without a usable time or size: they give no view
+    float  make_ms                  // the last ones: the four views from the pictures
+    float  straight_ms              // the network
+    float  side_ms
+    float  latency_ms               // from the exposure of the last straight call's oldest picture until its answer is handed on
+    repeated MeteorStretch stretch [max_count:6]     // the views of meteor/views.hh
+    string error [max_size:96]
 }
 interface senderReceiver MeteorStatFeed {
     data MeteorStat stat
@@ -26,28 +50,54 @@ interface clientServer MeteorCtlIf {
     operation Status(in p: MeteorEmpty) returns MeteorStat
 }
 
+// Which side needs the eyes: sent before the chair turns there, again at least every half second as long as it holds.
+enum LookSide {
+    LOOK_IN_TURN = 0
+    LOOK_LEFT    = 1
+    LOOK_RIGHT   = 2
+}
+message LookWish {
+    LookSide side
+}
+interface senderReceiver LookWishFeed {
+    data LookWish wish
+}
+
 node atomic SprMeteor {
     tipc type=0xD07D2901 instance=0
     requires_timers
-    requires_rds
     reporting = true
     tag = "Mtr"
     ports {
         server   ctl        provides MeteorCtlIf
-        receiver frame_in   requires CamFrameFeed
+        receiver look_in    requires LookWishFeed
         sender   header_out provides SprFrameFeed
         sender   stat_out   provides MeteorStatFeed
     }
     params {
         model_name   : string = ""      // the slot; "" = no model
         model_sha256 : string = ""      // its identity: the hash is the configuration
-        stale_ms     : uint32 = 200     // a view older than this does not count as fresh
+        model_dir    : string = ""      // folder of the compiled network for four views a call: model.onnx, artifacts/
+        side_dir     : string = ""      // the same network for one view a call; "" = no side views
+        poses        : string = ""      // the master's generated rig_poses.json
+        lenses       : string = ""      // calib/lenses.json
+        side_yaw_deg : uint32 = 70      // where the side views look, from straight ahead
+        caution_pct  : uint32 = 0       // hundredths added to the scores of things (meteor/cells.hh); belongs to the model
+        max_theta_deg : uint32 = 0      // trust the lenses so far off their axis; 0 = as far as each was measured
+        gather_ms    : uint32 = 25      // wait so long for the other cameras' pictures of a set
+        lock_file    : string = "/run/lock/chair-accelerator.lock"   // held for life: one process uses the accelerator
+        start_s      : uint32 = 30      // a start that takes longer is reported as STUCK (normal: some seconds)
+        stale_ms     : uint32 = 200     // a picture older than this does not count as fresh
     }
+}
+
+// beside SprMeteor in one process: each call's answers as one chunk (meteor/net_chunk.hh)
+node atomic NetProbe {
+    tipc type=0xD07D2904 instance=0
+    requires_rds
+    tag = "NetP"
+    ports { }
     rds {
-        stream m0 { role=reader from=cam_ctrl.cam0 chunk_size=393216 history=4 }
-        stream m1 { role=reader from=cam_ctrl.cam1 chunk_size=393216 history=4 }
-        stream m2 { role=reader from=cam_ctrl.cam2 chunk_size=393216 history=4 }
-        stream m3 { role=reader from=cam_ctrl.cam3 chunk_size=393216 history=4 }
-        stream grid { role=writer chunk_size=262144 history=4 }
+        stream views { role=writer chunk_size=65536 history=1 }   // history 1: who joins late gets nothing old
     }
 }

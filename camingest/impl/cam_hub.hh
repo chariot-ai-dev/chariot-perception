@@ -1,4 +1,4 @@
-// cam_hub.hh: CamSource's camera threads -> CamCtrl (one process). The NEWEST frame per camera only: a frame
+// cam_hub.hh: CamSource's camera threads -> CamCtrl (their state) and CamViews (the views; one process). The NEWEST frame per camera only: a frame
 // not yet published is replaced (counted), never queued.
 #pragma once
 #include <atomic>
@@ -12,7 +12,7 @@
 #include "calib/rig.hh"
 
 namespace ara::camingest {
-class CamCtrl;
+class CamViews;
 
 // one output stream (cam0..cam3): the newest view not yet published
 struct OutSlot {
@@ -28,6 +28,7 @@ struct CamSlot {
     std::mutex mu;
     uint64_t frames = 0;
     bool stalled = false, has_lens = false, no_lens = false;   // no_lens: frames came that no calibration fits
+    bool no_time = false;                     // the last frame had no time that can be: it is invalid
     cam::LensOrigin lens = cam::LensOrigin::NOMINAL;
     bool provisional = true;
     uint64_t last_recv_ns = 0;
@@ -40,7 +41,8 @@ struct CamHub {
     CamSlot cams[4];
     OutSlot outs[4];                          // kStreams
     std::mutex mu;                            // emitter
-    CamCtrl* emitter = nullptr;
+    CamViews* emitter = nullptr;              // null: nobody publishes views
+    std::atomic<uint64_t> published[4] = {}, loan_failures{0};
     std::atomic<bool> pending{false};
     static CamHub& instance() { static CamHub h; return h; }
 };

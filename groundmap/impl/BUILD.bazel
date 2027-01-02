@@ -1,0 +1,34 @@
+# The handlers of system/groundmap/package.art (groundmap/lib is generated: tools/gen_code.sh).
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# The node's state: a leaf target, because both the generated lib and the handlers include it.
+cc_library(
+    name = "groundmap_state",
+    hdrs = ["GroundMapper_state.hh"],
+    includes = [".."],
+    copts = ["-std=c++17", "-fPIC"],
+    deps = [
+        "//groundmap:keeper",
+        "@chariot_spatial//ground:map_shelf",
+        "@pero_theia//platform/runtime:runtime",
+    ],
+)
+
+cc_library(
+    name = "groundmap_impl",
+    srcs = ["GroundMapper_handlers.cc"],
+    copts = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"],
+    deps = [
+        "//groundmap/lib:groundmap_lib",
+    ],
+)
+
+cc_test(
+    name = "node_test",
+    srcs = ["node_test.cc"],
+    copts = ["-std=c++17", "-Wall", "-Wextra"],
+    linkopts = ["-lpthread", "-lrt"],
+    deps = [":groundmap_impl", "//groundmap:keeper", "//meteor:net_out", "@chariot_spatial//ground:map_shelf"],
+)

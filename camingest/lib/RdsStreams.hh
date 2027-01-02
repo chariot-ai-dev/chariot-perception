@@ -22,84 +22,84 @@ namespace rds_streams {
 // generation time and kept for existing callers; one per stream NAME (the first
 // node that declares it).
 
-// CamCtrl.cam0 — role=writer, instance "/Cam_ctrl/cam0",
+// CamViews.cam0 — role=writer, instance "/Cam_views/cam0",
 // chunk_size=393216 history=1.
 inline ::ara::rds::StreamSpec cam0_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam0",
+    return ::ara::rds::resolve_instance("/Cam_views/cam0",
                                         393216u, 1u);
 }
 inline ::ara::rds::StreamWriter make_cam0_writer() {
     return ::ara::rds::StreamWriter(cam0_spec());
 }
 
-// CamCtrl.cam1 — role=writer, instance "/Cam_ctrl/cam1",
+// CamViews.cam1 — role=writer, instance "/Cam_views/cam1",
 // chunk_size=393216 history=1.
 inline ::ara::rds::StreamSpec cam1_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam1",
+    return ::ara::rds::resolve_instance("/Cam_views/cam1",
                                         393216u, 1u);
 }
 inline ::ara::rds::StreamWriter make_cam1_writer() {
     return ::ara::rds::StreamWriter(cam1_spec());
 }
 
-// CamCtrl.cam2 — role=writer, instance "/Cam_ctrl/cam2",
+// CamViews.cam2 — role=writer, instance "/Cam_views/cam2",
 // chunk_size=393216 history=1.
 inline ::ara::rds::StreamSpec cam2_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam2",
+    return ::ara::rds::resolve_instance("/Cam_views/cam2",
                                         393216u, 1u);
 }
 inline ::ara::rds::StreamWriter make_cam2_writer() {
     return ::ara::rds::StreamWriter(cam2_spec());
 }
 
-// CamCtrl.cam3 — role=writer, instance "/Cam_ctrl/cam3",
+// CamViews.cam3 — role=writer, instance "/Cam_views/cam3",
 // chunk_size=393216 history=1.
 inline ::ara::rds::StreamSpec cam3_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam3",
+    return ::ara::rds::resolve_instance("/Cam_views/cam3",
                                         393216u, 1u);
 }
 inline ::ara::rds::StreamWriter make_cam3_writer() {
     return ::ara::rds::StreamWriter(cam3_spec());
 }
 
-// CamCheck.r0 — role=reader, instance "/Cam_ctrl/cam0",
+// CamCheck.r0 — role=reader, instance "/Cam_views/cam0",
 // chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam0 (`from=` in the .art).
+// Reads the writer cam_views.cam0 (`from=` in the .art).
 inline ::ara::rds::StreamSpec r0_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam0",
+    return ::ara::rds::resolve_instance("/Cam_views/cam0",
                                         393216u, 4u);
 }
 inline ::ara::rds::StreamReader make_r0_reader() {
     return ::ara::rds::StreamReader(r0_spec());
 }
 
-// CamCheck.r1 — role=reader, instance "/Cam_ctrl/cam1",
+// CamCheck.r1 — role=reader, instance "/Cam_views/cam1",
 // chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam1 (`from=` in the .art).
+// Reads the writer cam_views.cam1 (`from=` in the .art).
 inline ::ara::rds::StreamSpec r1_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam1",
+    return ::ara::rds::resolve_instance("/Cam_views/cam1",
                                         393216u, 4u);
 }
 inline ::ara::rds::StreamReader make_r1_reader() {
     return ::ara::rds::StreamReader(r1_spec());
 }
 
-// CamCheck.r2 — role=reader, instance "/Cam_ctrl/cam2",
+// CamCheck.r2 — role=reader, instance "/Cam_views/cam2",
 // chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam2 (`from=` in the .art).
+// Reads the writer cam_views.cam2 (`from=` in the .art).
 inline ::ara::rds::StreamSpec r2_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam2",
+    return ::ara::rds::resolve_instance("/Cam_views/cam2",
                                         393216u, 4u);
 }
 inline ::ara::rds::StreamReader make_r2_reader() {
     return ::ara::rds::StreamReader(r2_spec());
 }
 
-// CamCheck.r3 — role=reader, instance "/Cam_ctrl/cam3",
+// CamCheck.r3 — role=reader, instance "/Cam_views/cam3",
 // chunk_size=393216 history=4.
-// Reads the writer cam_ctrl.cam3 (`from=` in the .art).
+// Reads the writer cam_views.cam3 (`from=` in the .art).
 inline ::ara::rds::StreamSpec r3_spec() {
-    return ::ara::rds::resolve_instance("/Cam_ctrl/cam3",
+    return ::ara::rds::resolve_instance("/Cam_views/cam3",
                                         393216u, 4u);
 }
 inline ::ara::rds::StreamReader make_r3_reader() {

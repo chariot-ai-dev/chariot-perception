@@ -15,6 +15,8 @@ cc_library(
     hdrs = [
         "SprMeteor.hh",
         "SprMeteor_netgraph.hh",
+        "NetProbe.hh",
+        "NetProbe_netgraph.hh",
         "meteor_codecs.hh",
         "Log.hh",
         "RdsStreams.hh",
@@ -29,8 +31,6 @@ cc_library(
     deps = [
         "@pero_theia//platform/runtime:runtime",
         "//proto/system/meteor:meteor_proto",
-        # imported package's proto (this package references its messages).
-        "//proto/system/camingest:camingest_proto",
         # imported package's proto (this package references its messages).
         "@chariot_contracts//proto/system/spr:spr_proto",
         # The State structs the lib binds as the GenServer State type live

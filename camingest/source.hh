@@ -2,7 +2,7 @@
 // Low latency: RTSP over TCP, no input buffering, frames decoded as they arrive (no reordering: camera
 // sub-streams have no B-frames). Software decoding only. A frame the decoder had to conceal errors in is dropped.
 // Stamps: capture = the camera's RTCP sender-report clock mapped through the RTP timestamp (when the camera sends
-// RTCP with NTP time), else the receive time; both are kept.
+// RTCP with NTP time), brought to CLOCK_MONOTONIC; 0 when that cannot be done. The receive time stands beside it.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -18,7 +18,7 @@ struct SourceStats {
     uint64_t frames = 0, packets = 0, decode_errors = 0, opens = 0, stalls = 0;
     double cpu_read_s = 0, cpu_decode_s = 0, cpu_convert_s = 0;    // cumulative CPU per stage
     uint64_t skipped_to_key = 0;      // packets dropped after an open until the first keyframe
-    uint64_t stamps_rejected = 0;     // camera (RTCP / WCR1) stamps implausible against our clock: receive time used
+    uint64_t stamps_rejected = 0;     // pictures without a time: no stamp, or one that cannot be (capture_mono)
     uint64_t skipped_backlog = 0;     // complete frames skipped because a newer one was already queued (raw UDP)
     std::string decoder;              // "h264", "hevc", "mjpeg" or "raw"
     int w = 0, h = 0;
@@ -68,6 +68,17 @@ private:
 };
 
 uint64_t realtime_ns();
+uint64_t mono_ns();                     // CLOCK_MONOTONIC: the one clock every stamp leaves this library in
+
+// Both clocks at one moment, for mapping a sender's stamp.
+struct Clocks { uint64_t real_ns = 0, mono_ns = 0; };
+Clocks clocks();
+
+// When a picture was taken, on CLOCK_MONOTONIC, from the sender's stamp (CLOCK_REALTIME, kept the same as ours by PTP or
+// chrony). 0 = not known: no stamp, or one that cannot be (more than 5 ms from the future, or older than 500 ms). Such a picture is
+// INVALID for whoever asks where something was. The receive time is never put in its place: it would make an old picture look new.
+constexpr uint64_t kOldestNs = 500000000;
+uint64_t capture_mono(uint64_t sent_real_ns, const Clocks& now);
 double thread_cpu_ms();                 // CLOCK_THREAD_CPUTIME_ID
 
 }  // namespace cam

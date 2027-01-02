@@ -1,4 +1,5 @@
 chariot-perception
 Licensed under the Apache License, Version 2.0 (LICENSE).
 
-No third-party source is copied into this repository.
+Third-party source in this repository:
+  third_party/onnxruntime   two headers of ONNX Runtime v1.23.0, (c) Microsoft Corporation, MIT License (LICENSE beside them).

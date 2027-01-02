@@ -12,6 +12,7 @@ cc_library(
     srcs = ["remap_lut.cc"],
     hdrs = ["fisheye.hh", "frame.hh", "remap_lut.hh"],
     copts = COPTS,
+    linkopts = ["-lm"],      # atan2 in the header: a linker that takes no symbol through another library needs it named
 )
 
 cc_library(

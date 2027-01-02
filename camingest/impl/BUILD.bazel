@@ -9,6 +9,7 @@ cc_library(
     hdrs = [
         "CamCheck_state.hh",
         "CamCtrl_state.hh",
+        "CamViews_state.hh",
         "cam_hub.hh",
     ],
     includes = [".."],
@@ -28,10 +29,12 @@ cc_library(
         "CamCheck_handlers.cc",
         "CamCtrl_handlers.cc",
         "CamSource_handlers.cc",
+        "CamViews_handlers.cc",
     ],
     copts = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"],
     deps = [
         "//camingest:cam_chunk",
+        "//camingest:lens_hub",
         "//camingest:source",
         "//camingest/lib:camingest_lib",
         "//calib",

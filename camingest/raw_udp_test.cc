@@ -1,7 +1,14 @@
 // raw_udp_test: the WCR1 framing, reassembly under loss / reorder / duplicates / stragglers, NV12 -> RGB.
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <mutex>
 #include <random>
+#include <thread>
 
 #include "camingest/raw_udp.hh"
 
@@ -10,7 +17,39 @@ static int fails = 0;
 
 static std::vector<uint8_t> frame(int k, size_t n) { std::vector<uint8_t> f(n); for (size_t i = 0; i < n; ++i) f[i] = uint8_t(i * 7 + k); return f; }
 
+// The time of a picture: the sender's, brought to our one clock, or none. Over a real socket.
+static void times() {
+    const cam::Clocks n{1700000000ull * 1000000000, 5000ull * 1000000000}; const uint64_t ms = 1000000;
+    CHECK(cam::capture_mono(n.real_ns - 60 * ms, n) == n.mono_ns - 60 * ms); CHECK(cam::capture_mono(n.real_ns - 500 * ms, n) == n.mono_ns - 500 * ms);
+    CHECK(cam::capture_mono(n.real_ns + 4 * ms, n) == n.mono_ns);
+    for (uint64_t t : {uint64_t(0), n.real_ns - 501 * ms, n.real_ns + 6 * ms, uint64_t(1), UINT64_MAX, n.mono_ns}) CHECK(cam::capture_mono(t, n) == 0);
+    CHECK(cam::capture_mono(n.real_ns - 60 * ms, {n.real_ns, 10 * ms}) == 0);                // before our clock began
+    const int port = 20000 + int(getpid() % 20000);
+    auto src = cam::make_raw_udp_source("rawudp://127.0.0.1:" + std::to_string(port), 200);
+    std::mutex mu; std::vector<cam::Frame> got;
+    std::thread th([&] { src->run([&](const cam::Frame& f) { std::lock_guard<std::mutex> l(mu); got.push_back(f); }, {}); });
+    const int fd = socket(AF_INET, SOCK_DGRAM, 0); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(uint16_t(port)); inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    const auto px = frame(1, cam::raw_frame_bytes(32, 24, cam::RAW_NV12)); uint32_t seq = 0; size_t have = 0;
+    auto send = [&](int64_t off_ms) {                            // one picture, sent until it is there (the socket may not be open yet)
+        for (int i = 0; i < 200; ++i) {
+            for (auto& d : cam::raw_packetize(++seq, off_ms == INT64_MIN ? 0 : uint64_t(int64_t(cam::realtime_ns()) + off_ms * 1000000), 32, 24, cam::RAW_NV12, 0, px.data(), px.size()))
+                sendto(fd, d.data(), d.size(), 0, reinterpret_cast<sockaddr*>(&a), sizeof a);
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            std::lock_guard<std::mutex> l(mu); if (got.size() > have) { have = got.size(); return got.back(); }
+        }
+        CHECK(false); return cam::Frame{};
+    };
+    cam::Frame f = send(-60); CHECK(f.stamp_rtcp); CHECK(f.capture_ns && f.recv_ns > f.capture_ns); CHECK(f.recv_ns - f.capture_ns >= 60 * ms && f.recv_ns - f.capture_ns < 110 * ms);
+    CHECK(cam::mono_ns() > f.recv_ns && cam::mono_ns() - f.recv_ns < 5000 * ms);
+    const uint64_t refused = src->stats().stamps_rejected; CHECK(refused == 0);
+    for (int64_t off : {int64_t(-10000), int64_t(1000), INT64_MIN}) { f = send(off); CHECK(f.capture_ns == 0); CHECK(!f.stamp_rtcp); CHECK(f.recv_ns != 0); }
+    CHECK(src->stats().stamps_rejected >= 3);
+    f = send(-20); CHECK(f.capture_ns != 0);                     // the next good one counts again
+    src->stop(); th.join(); close(fd);
+}
+
 int main() {
+    times();
     const size_t N = cam::raw_frame_bytes(384, 288, cam::RAW_NV12);
     CHECK(N == 165888);
     auto f0 = frame(0, N);

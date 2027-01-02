@@ -66,41 +66,41 @@ public:
     // rds_streams:: functions (those are keyed at generation time).
     void set_node_name(std::string name) { rds_node_name_ = std::move(name); }
     const std::string& node_name() const { return rds_node_name_; }
-    // rds stream `r0`: role=reader, reads the writer cam_ctrl.cam0,
+    // rds stream `r0`: role=reader, reads the writer cam_views.cam0,
     // chunk_size=393216 history=4.
     ::ara::rds::StreamSpec r0_spec() const {
         return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam0",
+            "/Cam_views/cam0",
             393216u, 4u);
     }
     ::ara::rds::StreamReader make_r0_reader() const {
         return ::ara::rds::StreamReader(r0_spec());
     }
-    // rds stream `r1`: role=reader, reads the writer cam_ctrl.cam1,
+    // rds stream `r1`: role=reader, reads the writer cam_views.cam1,
     // chunk_size=393216 history=4.
     ::ara::rds::StreamSpec r1_spec() const {
         return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam1",
+            "/Cam_views/cam1",
             393216u, 4u);
     }
     ::ara::rds::StreamReader make_r1_reader() const {
         return ::ara::rds::StreamReader(r1_spec());
     }
-    // rds stream `r2`: role=reader, reads the writer cam_ctrl.cam2,
+    // rds stream `r2`: role=reader, reads the writer cam_views.cam2,
     // chunk_size=393216 history=4.
     ::ara::rds::StreamSpec r2_spec() const {
         return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam2",
+            "/Cam_views/cam2",
             393216u, 4u);
     }
     ::ara::rds::StreamReader make_r2_reader() const {
         return ::ara::rds::StreamReader(r2_spec());
     }
-    // rds stream `r3`: role=reader, reads the writer cam_ctrl.cam3,
+    // rds stream `r3`: role=reader, reads the writer cam_views.cam3,
     // chunk_size=393216 history=4.
     ::ara::rds::StreamSpec r3_spec() const {
         return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam3",
+            "/Cam_views/cam3",
             393216u, 4u);
     }
     ::ara::rds::StreamReader make_r3_reader() const {

@@ -1,5 +1,5 @@
 // CamSource: one thread per configured camera (CamCtrl's url0..url3): the FrameSource, the fisheye remap straight from
-// the source's planes into the camera's hub slot, a wake-up for CamCtrl. It never speaks Theia.
+// the source's planes into the camera's hub slot, a wake-up for CamViews. It never speaks Theia.
 #include "lib/CamSource.hh"
 
 #include <cmath>
@@ -15,18 +15,22 @@
 #include "calib/remap_lut.hh"
 #include "calib/rig.hh"
 #include "camingest/cam_chunk.hh"
+#include "camingest/lens_hub.hh"
 #include "camingest/source.hh"
 #include "impl/cam_hub.hh"
-#include "lib/CamCtrl.hh"
+#include "lib/CamViews.hh"
 
 namespace ara::camingest {
 
 static_assert(kOutW == cam::kViewW && kOutH == cam::kViewH, "the chunk carries the calibrated view");
 
 namespace {
+// a value for the log: nothing given must be seen as nothing
+const char* shown(const std::string& s) { return s.empty() ? "(none)" : s.c_str(); }
+
 void wake() {
     auto& hub = CamHub::instance();
-    // under the hub's mutex: CamCtrl's EmitterGuard clears the pointer under it at destruction
+    // under the hub's mutex: CamViews' EmitterGuard clears the pointer under it at destruction
     std::lock_guard<std::mutex> l(hub.mu);
     if (hub.emitter && !hub.pending.exchange(true)) ::theia::runtime::post_info(*hub.emitter, "frame");
 }
@@ -38,16 +42,18 @@ struct Viewer {
     std::unique_ptr<cam::Remap> remap;
     cam::RemapLut lut;
     std::vector<uint8_t> out;
+    bool whole = false;                       // the lens picture goes to the LensHub, no view is made
 
     bool make(const cam::Frame& f) {
         if (lens.w != f.w || lens.h != f.h) return false;            // no lens (w = 0), or one for another resolution
+        if (whole) return cam::LensHub::instance().put(k, f, f.capture_ns);
         if (!remap) remap = std::make_unique<cam::Remap>(lens, cam::PinholeView::centred(kOutW, kOutH, cam::kViewHfovDeg * M_PI / 180));
         out.resize(size_t(kOutW) * kOutH * 3);
         if (lut.prepare(*remap, f)) lut.apply(f, out.data());
         else remap->apply(f, out.data());
         OutSlot& o = CamHub::instance().outs[k];
         std::lock_guard<std::mutex> l(o.mu);
-        if (o.fresh) ++o.overwritten;                                // CamCtrl did not take the previous one yet
+        if (o.fresh) ++o.overwritten;                                // CamViews did not take the previous one yet
         o.rgb.swap(out);
         o.seq = f.seq; o.capture_ns = f.capture_ns; o.recv_ns = f.recv_ns; o.stamp_sender = f.stamp_rtcp;
         o.fresh = true; ++o.frames;
@@ -61,6 +67,11 @@ void CamSource::do_start() {}
 void CamSource::do_loop() {
     const auto cfg = ::theia::runtime::get_config().node("cam_ctrl");
     const int threads = int(cfg.u32("threads", 1)), stall_ms = int(cfg.u32("stall_ms", 200));
+    const std::string pixels = cfg.str("pixels", "lens"); const bool whole = pixels != "view";
+    if (whole && pixels != "lens") std::fprintf(stderr, "[%s] pixels: '%s' is neither lens nor view: lens\n", kNodeName, pixels.c_str());
+    const auto said = [&](const char* k) { return cam::redact_url(cfg.str(k, "")); };
+    std::fprintf(stderr, "[%s] settings in use: poses %s, lenses %s, url0 %s, url1 %s, url2 %s, url3 %s, pixels %s, threads %d, stall_ms %d\n", kNodeName, shown(cfg.str("poses", "")), shown(cfg.str("lenses", "")),
+                 shown(said("url0")), shown(said("url1")), shown(said("url2")), shown(said("url3")), whole ? "lens" : "view", threads, stall_ms);
     auto& hub = CamHub::instance();
     cam::Rig rig;
     std::string rig_error;
@@ -77,7 +88,7 @@ void CamSource::do_loop() {
         const std::string url = cfg.str("url" + std::to_string(k), "");
         CamSlot& c = hub.cams[k];
         Viewer v{};
-        v.k = k;
+        v.k = k; v.whole = whole;
         {
             std::lock_guard<std::mutex> l(c.mu);
             c.url = cam::redact_url(url); c.error = rig_error;
@@ -94,11 +105,11 @@ void CamSource::do_loop() {
                 const bool ok = v.make(f);
                 {
                     std::lock_guard<std::mutex> l(c.mu);
-                    ++c.frames; c.last_recv_ns = f.recv_ns; c.no_lens = !ok;
+                    ++c.frames; c.last_recv_ns = f.recv_ns; c.no_lens = !ok; c.no_time = !f.capture_ns;
                     c.cpu_s = cam::thread_cpu_ms() / 1e3; c.stats = s->stats();
                     c.error = ok ? s->last_error() : !rig_error.empty() ? rig_error : "no calibration for this resolution";
                 }
-                if (ok) wake();
+                if (ok && !v.whole) wake();
             }, [&](bool stalled) {
                 std::lock_guard<std::mutex> l(c.mu);
                 c.stalled = stalled; c.stats = s->stats();

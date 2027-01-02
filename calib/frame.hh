@@ -20,10 +20,10 @@ struct Frame {
     bool full_range = false;          // JPEG range (yuvj*); else limited (video) range
     double cpu_read_ms = 0, cpu_decode_ms = 0, cpu_convert_ms = 0;   // this frame's CPU, per stage
     int64_t  pts_us = 0;              // stream time
-    uint64_t recv_ns = 0;             // CLOCK_REALTIME when the packet's read returned
-    uint64_t decoded_ns = 0;          // CLOCK_REALTIME after decode + conversion
-    uint64_t capture_ns = 0;          // CLOCK_REALTIME estimate of the exposure (see stamp_rtcp)
-    bool     stamp_rtcp = false;      // capture_ns from the camera's own clock; false: = recv_ns
+    uint64_t recv_ns = 0;             // CLOCK_MONOTONIC when the packet's read returned
+    uint64_t decoded_ns = 0;          // CLOCK_MONOTONIC after decode + conversion
+    uint64_t capture_ns = 0;          // CLOCK_MONOTONIC of the exposure; 0 = not known: the picture is invalid
+    bool     stamp_rtcp = false;      // capture_ns is the camera's own, mapped; false: there is none
     bool     key = false;
 };
 

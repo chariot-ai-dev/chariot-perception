@@ -11,7 +11,6 @@
 #include "GenServer.hh"
 #include "NodeRef.hh"   // cast(self, msg, TipcAddr) — pg broadcast fan-out
 #include "PgClient.hh"  // OTP-pg broadcast fan-out (sender-port broadcast_*)
-#include "ara/rds/stream.h"   // StreamWriter/Reader + owner_instance (requires_rds)
 #include "Log.hh"      // sibling — per-FC ContextLogger + kLogTag
 #include "camingest_codecs.hh"   // FC-wide inbound RemoteCodecs (#387)
 #include "system/camingest/camingest.pb.h"
@@ -45,7 +44,6 @@ namespace ara::camingest {
 // signatures readable.
 using CamEmpty = system_camingest_CamEmpty;
 using CamHealth = system_camingest_CamHealth;
-using CamFrame = system_camingest_CamFrame;
 
 
 
@@ -57,55 +55,6 @@ using CamFrame = system_camingest_CamFrame;
 class CamCtrl : public ::theia::runtime::GenServer<CamCtrl, CamCtrlState> {
 public:
     static constexpr const char* kNodeName = "cam_ctrl";
-
-    // ---- RDS (requires_rds) -------------------------------------------------
-    // This node's RUNTIME identity: its PROTOTYPE name, set by main.cc
-    // (set_node_name) before start(); kNodeName until then. A stream this node
-    // WRITES is keyed on it ("/<Prototype>/<stream>"), so two prototypes of one
-    // writer node publish on two streams. Use these members, not the flat
-    // rds_streams:: functions (those are keyed at generation time).
-    void set_node_name(std::string name) { rds_node_name_ = std::move(name); }
-    const std::string& node_name() const { return rds_node_name_; }
-    // rds stream `cam0`: role=writer,
-    // chunk_size=393216 history=1.
-    ::ara::rds::StreamSpec cam0_spec() const {
-        return ::ara::rds::resolve_instance(
-            ::ara::rds::owner_instance(rds_node_name_, "cam0"),
-            393216u, 1u);
-    }
-    ::ara::rds::StreamWriter make_cam0_writer() const {
-        return ::ara::rds::StreamWriter(cam0_spec());
-    }
-    // rds stream `cam1`: role=writer,
-    // chunk_size=393216 history=1.
-    ::ara::rds::StreamSpec cam1_spec() const {
-        return ::ara::rds::resolve_instance(
-            ::ara::rds::owner_instance(rds_node_name_, "cam1"),
-            393216u, 1u);
-    }
-    ::ara::rds::StreamWriter make_cam1_writer() const {
-        return ::ara::rds::StreamWriter(cam1_spec());
-    }
-    // rds stream `cam2`: role=writer,
-    // chunk_size=393216 history=1.
-    ::ara::rds::StreamSpec cam2_spec() const {
-        return ::ara::rds::resolve_instance(
-            ::ara::rds::owner_instance(rds_node_name_, "cam2"),
-            393216u, 1u);
-    }
-    ::ara::rds::StreamWriter make_cam2_writer() const {
-        return ::ara::rds::StreamWriter(cam2_spec());
-    }
-    // rds stream `cam3`: role=writer,
-    // chunk_size=393216 history=1.
-    ::ara::rds::StreamSpec cam3_spec() const {
-        return ::ara::rds::resolve_instance(
-            ::ara::rds::owner_instance(rds_node_name_, "cam3"),
-            393216u, 1u);
-    }
-    ::ara::rds::StreamWriter make_cam3_writer() const {
-        return ::ara::rds::StreamWriter(cam3_spec());
-    }
     static constexpr uint32_t kTipcType     = 0xD07D2801u;
     static constexpr uint32_t kTipcInstance = 0u;
 
@@ -246,8 +195,6 @@ public:
 
     // ---- send helpers — bodies in impl (the broadcast fan-out)
 
-    void broadcast_frame_out_frame(const CamFrame& msg);
-
     void broadcast_health_out_health(const CamHealth& msg);
 
 
@@ -256,30 +203,12 @@ private:
     // watch cache, and the supervisor CALL channel. Attached via pg_attach().
     ::theia::runtime::PgClient pg_;
     std::set<uint16_t> pg_watched_;          // groups this node already pg_watch'd
-    std::string rds_node_name_{kNodeName};   // runtime identity (prototype name)
     uint32_t pg_self_type_{0};               // this node's bound addr (watcher addr)
     uint32_t pg_self_instance_{0};
 };
 
 // Broadcast fan-out — OTP `[Pid ! Msg || Pid <- pg:get_members(group)]`. Defined
 // in the lib slice (auto-generated); the user touches handle_*/init in impl.
-
-inline void CamCtrl::broadcast_frame_out_frame(const CamFrame& msg) {
-    // Ensure we're monitoring the group (OTP pg:monitor — idempotent), then cast
-    // `msg` to EACH watched member. group identity = msg_type_name<CamFrame>().
-    // The impl can call pg_members<CamFrame>() first to skip work when the list
-    // is empty (e.g. logcat stop-tailing) — this default just fans out to all.
-    pg_watch<CamFrame>();
-    // encode into the thread's pg buffer + cast to each member; a drop is counted,
-    // never silent, and a type too big for the wire does not build (PgClient.hh)
-#ifdef system_camingest_CamFrame_size
-    // nanopb's max encoded size: a type the wire cannot carry does not build
-    static_assert(system_camingest_CamFrame_size <= ::theia::runtime::kMaxPgPayload,
-                  "pg: CamFrame: nanopb max encoded size > kMaxPgPayload (65000 B): "
-                  "bound its repeated fields / strings smaller, or send it over RDS");
-#endif
-    pg_.encode_broadcast_members<CamFrame>(msg);
-}
 
 inline void CamCtrl::broadcast_health_out_health(const CamHealth& msg) {
     // Ensure we're monitoring the group (OTP pg:monitor — idempotent), then cast

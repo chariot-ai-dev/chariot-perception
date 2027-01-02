@@ -12,7 +12,7 @@
 namespace ara::camingest {
 
 namespace {
-uint64_t now_ns() { timespec ts{}; clock_gettime(CLOCK_REALTIME, &ts); return uint64_t(ts.tv_sec) * 1000000000ull + ts.tv_nsec; }
+uint64_t now_ns() { timespec ts{}; clock_gettime(CLOCK_MONOTONIC, &ts); return uint64_t(ts.tv_sec) * 1000000000ull + ts.tv_nsec; }
 void keep(std::deque<float>& d, float v) { d.push_back(v); if (d.size() > 2000) d.pop_front(); }
 float pct(const std::deque<float>& d, double p) {
     if (d.empty()) return -1;
@@ -45,14 +45,14 @@ void CamCheck::handle_info(const char* info, CamCheckState& s) {
             auto& c = s.cam[k];
             ++c.chunks;
             const auto* h = static_cast<const CamChunkHeader*>(r.value.data);
-            const bool sane = r.value.size >= sizeof(CamChunkHeader) && h->magic == kCamMagic && h->stream == k && h->cam == k &&
+            const bool sane = r.value.size >= sizeof(CamChunkHeader) && h->magic == kCamMagic && h->version == kCamVersion && h->stream == k && h->cam == k &&
                               h->width == uint32_t(kOutW) && h->height == uint32_t(kOutH) &&
                               h->pixel_bytes == h->width * h->height * 3 &&
                               r.value.size >= sizeof(CamChunkHeader) + h->pixel_bytes;
             if (!sane) { ++c.mismatches; s.readers[k]->Release(std::move(r.value)); continue; }
             if (c.last_seq && h->seq > c.last_seq + 1) c.gaps += h->seq - c.last_seq - 1;
             c.last_seq = h->seq; c.w = h->width; c.h = h->height;
-            keep(c.cap_ms, float((double(t) - double(h->capture_ns)) / 1e6));
+            if (h->capture_ns) keep(c.cap_ms, float((double(t) - double(h->capture_ns)) / 1e6));
             keep(c.pub_ms, float((double(t) - double(h->pub_ns)) / 1e6));
             const auto* px = reinterpret_cast<const uint8_t*>(h + 1);
             uint64_t sum = 0;

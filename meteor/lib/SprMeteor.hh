@@ -11,7 +11,6 @@
 #include "GenServer.hh"
 #include "NodeRef.hh"   // cast(self, msg, TipcAddr) — pg broadcast fan-out
 #include "PgClient.hh"  // OTP-pg broadcast fan-out (sender-port broadcast_*)
-#include "ara/rds/stream.h"   // StreamWriter/Reader + owner_instance (requires_rds)
 #include "Log.hh"      // sibling — per-FC ContextLogger + kLogTag
 #include "meteor_codecs.hh"   // FC-wide inbound RemoteCodecs (#387)
 #include "system/meteor/meteor.pb.h"
@@ -45,7 +44,7 @@ namespace ara::meteor {
 // signatures readable.
 using MeteorEmpty = system_meteor_MeteorEmpty;
 using MeteorStat = system_meteor_MeteorStat;
-using CamFrame = system_camingest_CamFrame;
+using LookWish = system_meteor_LookWish;
 using SprFrameHeader = system_spr_SprFrameHeader;
 
 
@@ -58,65 +57,6 @@ using SprFrameHeader = system_spr_SprFrameHeader;
 class SprMeteor : public ::theia::runtime::GenServer<SprMeteor, SprMeteorState> {
 public:
     static constexpr const char* kNodeName = "spr_meteor";
-
-    // ---- RDS (requires_rds) -------------------------------------------------
-    // This node's RUNTIME identity: its PROTOTYPE name, set by main.cc
-    // (set_node_name) before start(); kNodeName until then. A stream this node
-    // WRITES is keyed on it ("/<Prototype>/<stream>"), so two prototypes of one
-    // writer node publish on two streams. Use these members, not the flat
-    // rds_streams:: functions (those are keyed at generation time).
-    void set_node_name(std::string name) { rds_node_name_ = std::move(name); }
-    const std::string& node_name() const { return rds_node_name_; }
-    // rds stream `m0`: role=reader, reads the writer cam_ctrl.cam0,
-    // chunk_size=393216 history=4.
-    ::ara::rds::StreamSpec m0_spec() const {
-        return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam0",
-            393216u, 4u);
-    }
-    ::ara::rds::StreamReader make_m0_reader() const {
-        return ::ara::rds::StreamReader(m0_spec());
-    }
-    // rds stream `m1`: role=reader, reads the writer cam_ctrl.cam1,
-    // chunk_size=393216 history=4.
-    ::ara::rds::StreamSpec m1_spec() const {
-        return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam1",
-            393216u, 4u);
-    }
-    ::ara::rds::StreamReader make_m1_reader() const {
-        return ::ara::rds::StreamReader(m1_spec());
-    }
-    // rds stream `m2`: role=reader, reads the writer cam_ctrl.cam2,
-    // chunk_size=393216 history=4.
-    ::ara::rds::StreamSpec m2_spec() const {
-        return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam2",
-            393216u, 4u);
-    }
-    ::ara::rds::StreamReader make_m2_reader() const {
-        return ::ara::rds::StreamReader(m2_spec());
-    }
-    // rds stream `m3`: role=reader, reads the writer cam_ctrl.cam3,
-    // chunk_size=393216 history=4.
-    ::ara::rds::StreamSpec m3_spec() const {
-        return ::ara::rds::resolve_instance(
-            "/Cam_ctrl/cam3",
-            393216u, 4u);
-    }
-    ::ara::rds::StreamReader make_m3_reader() const {
-        return ::ara::rds::StreamReader(m3_spec());
-    }
-    // rds stream `grid`: role=writer,
-    // chunk_size=262144 history=4.
-    ::ara::rds::StreamSpec grid_spec() const {
-        return ::ara::rds::resolve_instance(
-            ::ara::rds::owner_instance(rds_node_name_, "grid"),
-            262144u, 4u);
-    }
-    ::ara::rds::StreamWriter make_grid_writer() const {
-        return ::ara::rds::StreamWriter(grid_spec());
-    }
     static constexpr uint32_t kTipcType     = 0xD07D2901u;
     static constexpr uint32_t kTipcInstance = 0u;
 
@@ -234,7 +174,7 @@ public:
     // gets emitted once. handle_call/handle_cast dispatch by
     // request type, not by port.
 
-    void handle_cast(const CamFrame& msg, SprMeteorState& s);
+    void handle_cast(const LookWish& msg, SprMeteorState& s);
 
 
     MeteorStat handle_call(const MeteorEmpty& req,
@@ -269,7 +209,6 @@ private:
     // watch cache, and the supervisor CALL channel. Attached via pg_attach().
     ::theia::runtime::PgClient pg_;
     std::set<uint16_t> pg_watched_;          // groups this node already pg_watch'd
-    std::string rds_node_name_{kNodeName};   // runtime identity (prototype name)
     uint32_t pg_self_type_{0};               // this node's bound addr (watcher addr)
     uint32_t pg_self_instance_{0};
 };

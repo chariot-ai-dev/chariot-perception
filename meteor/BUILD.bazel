@@ -1,0 +1,54 @@
+# The perception network: its output, and the way from full-lens pictures to it. No Theia. To build nothing of the
+# accelerator's maker is needed: its libraries are opened at run time, on the board.
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+COPTS = ["-std=c++17", "-Wall", "-Wextra", "-fPIC"]
+
+# What a consumer needs: one header, no dependencies.
+cc_library(name = "net_out", hdrs = ["net_chunk.hh", "net_out.hh", "net_sink.hh"])
+
+cc_test(name = "net_out_test", srcs = ["net_out_test.cc"], copts = COPTS, deps = [":net_out", "//calib:rig"])
+
+cc_test(name = "net_chunk_test", srcs = ["net_chunk_test.cc"], copts = COPTS, deps = [":net_out"])
+
+cc_library(
+    name = "looker",
+    srcs = ["cells.cc", "looker.cc", "net_tidl.cc", "stretch.cc", "view_maker.cc"],
+    hdrs = ["cells.hh", "looker.hh", "net.hh", "stretch.hh", "view_maker.hh", "views.hh"],
+    copts = COPTS + ["-O3"],
+    linkopts = ["-ldl", "-lpthread"],
+    deps = [
+        ":net_out",
+        ":ti_access",
+        "//calib",
+        "//calib:rig",
+        "//third_party/onnxruntime:c_api",
+        "@chariot_contracts//include/chair",
+    ],
+)
+
+# appMemMap in the place of TI's, open() in the C library's (ti_open.cc): every program with the network must keep and export it
+cc_library(
+    name = "ti_access",
+    srcs = ["ti_access.cc", "ti_open.cc"],
+    hdrs = ["ti_access.hh"],
+    copts = COPTS,
+    linkopts = ["-Wl,--export-dynamic-symbol=appMemMap", "-Wl,--export-dynamic-symbol=open", "-lpthread", "-lrt"],
+    alwayslink = True,
+)
+
+cc_test(name = "ti_access_test", srcs = ["ti_access_test.cc"], copts = COPTS, deps = [":ti_access"])
+
+RIG_ARGS = ["$(rootpath //test:data/fixture_poses.json)", "$(rootpath //calib:lenses.json)"]
+RIG_FILES = ["//test:data/fixture_poses.json", "//calib:lenses.json"]
+
+cc_test(name = "cells_test", srcs = ["cells_test.cc"], copts = COPTS, deps = [":looker"])
+cc_test(name = "stretch_test", srcs = ["stretch_test.cc"], copts = COPTS, deps = [":looker"])
+cc_test(name = "view_maker_test", srcs = ["view_maker_test.cc"], args = RIG_ARGS, copts = COPTS, data = RIG_FILES, deps = [":looker"])
+cc_test(name = "looker_test", srcs = ["looker_test.cc"], args = RIG_ARGS, copts = COPTS, data = RIG_FILES, deps = [":looker"])
+
+cc_test(name = "time_test", srcs = ["time_test.cc"], args = RIG_ARGS, copts = COPTS, data = RIG_FILES, deps = [":looker", "//camingest:lens_hub", "//camingest:source"])
+
+cc_binary(name = "look_bench", srcs = ["tools/look_bench.cc"], copts = COPTS, deps = [":looker", "//camingest:lens_hub", "//camingest:source"])

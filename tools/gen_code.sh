@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# gen_code.sh: the code artheia generates from system/*/package.art (camingest/lib, meteor/lib, sim/lib, proto/).
+# gen_code.sh: the code artheia generates from system/*/package.art (camingest/lib, meteor/lib, sim/lib, groundmap/lib, proto/).
 #   tools/gen_code.sh <chariot-contracts checkout> [--check]
 # The generated files are tracked: consumers fetch this repository at a commit and cannot run code generation.
 # --check: regenerate in a clean export of HEAD and compare (CI). Needs `artheia` on the PATH (ARTHEIA overrides it).
-# The imported packages (system.contracts, system.spr) are links into the contracts checkout, for this step only.
+# The imported packages (system.contracts, system.spr, system.drive) are links into the contracts checkout, for this step only.
 set -euo pipefail
 [ $# -ge 1 ] || { sed -n 2,7p "$0"; exit 2; }
 CONTRACTS="$(cd "$1" && pwd)"; CHECK="${2:-}"
 PKG="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 if [ "$CHECK" = --check ]; then git -C "$PKG" archive HEAD | tar -x -C "$T"; else (cd "$PKG" && tar -c --exclude=./.git --exclude='./bazel-*' .) | tar -x -C "$T"; fi
-rm -rf "$T/proto" "$T/system/contracts" "$T/system/spr"
+rm -rf "$T/proto" "$T/system/contracts" "$T/system/spr" "$T/system/drive"
 ln -s "$CONTRACTS/system/contracts" "$T/system/contracts"
 ln -s "$CONTRACTS/system/spr" "$T/system/spr"
-for x in camingest:camingest meteor:meteor spr_scene:sim; do
+ln -s "$CONTRACTS/system/drive" "$T/system/drive"
+for x in camingest:camingest meteor:meteor spr_scene:sim groundmap:groundmap; do
     fc="${x%%:*}"; out="${x##*:}"
     [ -d "$T/system/$fc" ] || continue
     rm -rf "$T/$out/lib"
